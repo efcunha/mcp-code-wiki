@@ -30,7 +30,7 @@ Servidor **MCP (Model Context Protocol)** que integra o [Google Code Wiki](https
 
 ## Visão geral
 
-\`\`\`
+```
 Cliente MCP (VS Code / Kiro / Claude)
         │  stdio (JSON-RPC)
         ▼
@@ -41,7 +41,7 @@ Cliente MCP (VS Code / Kiro / Claude)
         ├── StackDetector    → detecta frameworks a partir de arquivos de dependência
         ├── ParserService    → parseia HTML retornado pelo Code Wiki
         └── ResponseCache    → cache em memória com TTL configurável
-\`\`\`
+```
 
 O servidor comunica com o cliente via **transporte stdio** (padrão MCP), emitindo logs estruturados JSON exclusivamente no **stderr**.
 
@@ -61,7 +61,7 @@ Analisa a estrutura de um repositório GitHub: stack tecnológica, módulos prin
 
 **Resposta (`AnalyzeRepoResponse`):**
 
-\`\`\`jsonc
+```jsonc
 {
   "repoUrl": "https://github.com/owner/repo",
   "stack": {
@@ -85,7 +85,7 @@ Analisa a estrutura de um repositório GitHub: stack tecnológica, módulos prin
   },
   "durationMs": 1240
 }
-\`\`\`
+```
 
 **Comportamento:**
 - Detecta stack a partir de `package.json`, `requirements.txt`, `go.mod`, `Cargo.toml`, `pom.xml` e `build.gradle`
@@ -108,7 +108,7 @@ Responde perguntas sobre um repositório com base na documentação gerada pelo 
 
 **Resposta (`AskRepoResponse`):**
 
-\`\`\`jsonc
+```jsonc
 {
   "answer": "O sistema de autenticação usa JWT com refresh token...",
   "relevantFiles": [
@@ -116,7 +116,7 @@ Responde perguntas sobre um repositório com base na documentação gerada pelo 
   ],
   "explanation": "Encontradas 3 seção(ões) relevante(s) correspondendo à sua pergunta..."
 }
-\`\`\`
+```
 
 **Comportamento:**
 - Realiza busca semântica na documentação do Code Wiki usando a pergunta como query
@@ -138,7 +138,7 @@ Busca termos específicos dentro de um repositório — código e documentação
 
 **Resposta (`SearchInRepoResponse`):**
 
-\`\`\`jsonc
+```jsonc
 {
   "results": [
     {
@@ -152,7 +152,7 @@ Busca termos específicos dentro de um repositório — código e documentação
   "query": "verifyToken",
   "source": "github"
 }
-\`\`\`
+```
 
 **Estratégia de busca (fallback em cascata):**
 
@@ -175,7 +175,7 @@ Gera um resumo detalhado da arquitetura do repositório, incluindo dependências
 
 **Resposta (`SummarizeArchitectureResponse`):**
 
-\`\`\`jsonc
+```jsonc
 {
   "overview": "Visão geral da arquitetura...",
   "externalDependencies": [
@@ -192,7 +192,7 @@ Gera um resumo detalhado da arquitetura do repositório, incluindo dependências
   },
   "durationMs": 2100
 }
-\`\`\`
+```
 
 **Dependências analisadas:**
 
@@ -254,14 +254,14 @@ O `GitHubService` e o `CodeWikiService` utilizam retry com backoff exponencial c
 
 O servidor carrega automaticamente um arquivo `.env` localizado na raiz do projeto. Variáveis já definidas no ambiente têm prioridade (não são sobrescritas).
 
-\`\`\`ini
+```ini
 # .env — exemplo de configuração local
 LOG_LEVEL=debug
 CACHE_TTL=600
 REQUEST_TIMEOUT=15000
 MAX_RETRIES=5
 GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-\`\`\`
+```
 
 ---
 
@@ -273,7 +273,7 @@ O servidor utiliza **transporte stdio** — o cliente MCP inicia o processo e se
 
 Crie ou edite `.vscode/mcp.json` na raiz do workspace:
 
-\`\`\`json
+```json
 {
   "servers": {
     "codewiki": {
@@ -288,7 +288,7 @@ Crie ou edite `.vscode/mcp.json` na raiz do workspace:
     }
   }
 }
-\`\`\`
+```
 
 > O VS Code expande variáveis de ambiente do sistema com a sintaxe `${env:NOME}`. Defina `GITHUB_TOKEN` nas variáveis de ambiente do sistema ou substitua diretamente pelo valor.
 
@@ -303,7 +303,7 @@ Crie ou edite `.vscode/mcp.json` na raiz do workspace:
 
 Crie ou edite `.kiro/settings/mcp.json`:
 
-\`\`\`json
+```json
 {
   "mcpServers": {
     "codewiki": {
@@ -323,7 +323,7 @@ Crie ou edite `.kiro/settings/mcp.json`:
     }
   }
 }
-\`\`\`
+```
 
 > `autoApprove` evita confirmação manual a cada chamada de ferramenta. Recomendado para uso no dia a dia.
 
@@ -337,7 +337,7 @@ Edite o arquivo de configuração do Claude Desktop:
 - **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
 - **Linux**: `~/.config/Claude/claude_desktop_config.json`
 
-\`\`\`json
+```json
 {
   "mcpServers": {
     "codewiki": {
@@ -351,7 +351,7 @@ Edite o arquivo de configuração do Claude Desktop:
     }
   }
 }
-\`\`\`
+```
 
 Reinicie o Claude Desktop após salvar. As ferramentas aparecerão com o ícone de martelo (🔨) nas conversas.
 
@@ -361,7 +361,7 @@ Reinicie o Claude Desktop após salvar. As ferramentas aparecerão com o ícone 
 
 Para usar a imagem Docker como servidor MCP:
 
-\`\`\`json
+```json
 {
   "mcpServers": {
     "codewiki": {
@@ -375,7 +375,7 @@ Para usar a imagem Docker como servidor MCP:
     }
   }
 }
-\`\`\`
+```
 
 ---
 
@@ -383,7 +383,7 @@ Para usar a imagem Docker como servidor MCP:
 
 **Pré-requisitos:** Node.js >= 20, npm
 
-\`\`\`bash
+```bash
 # 1. Clonar o repositório
 git clone https://github.com/seu-usuario/code-wiki.git
 cd code-wiki
@@ -400,13 +400,13 @@ cp .env.example .env
 
 # 5. Executar o servidor manualmente (para teste)
 node dist/index.js
-\`\`\`
+```
 
 O servidor não produz saída no stdout durante a inicialização (apenas no stderr). Para verificar que está rodando, conecte um cliente MCP ou execute:
 
-\`\`\`bash
+```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | node dist/index.js
-\`\`\`
+```
 
 ---
 
@@ -414,18 +414,18 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | node dist/in
 
 ### Build
 
-\`\`\`bash
+```bash
 docker build -t codewiki-mcp:latest .
-\`\`\`
+```
 
 ### Execução standalone (teste)
 
-\`\`\`bash
+```bash
 docker run --rm -i \
   -e GITHUB_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxx \
   -e LOG_LEVEL=debug \
   codewiki-mcp:latest
-\`\`\`
+```
 
 ### Detalhes da imagem
 
@@ -440,7 +440,7 @@ A imagem usa **multi-stage build** com `node:20-alpine`:
 
 ## Desenvolvimento
 
-\`\`\`bash
+```bash
 # Compilar
 npm run build
 
@@ -449,7 +449,7 @@ npm run dev
 
 # Verificar tipos sem gerar output
 npm run lint
-\`\`\`
+```
 
 ---
 
@@ -463,10 +463,10 @@ O projeto possui três camadas de testes executadas com **Vitest**:
 | Integration | `tests/integration/` | Testa o servidor MCP de ponta a ponta via stdio |
 | Property-based | `tests/properties/` | Usa `fast-check` para validar invariantes com dados aleatórios |
 
-\`\`\`bash
+```bash
 # Rodar todos os testes
 npm test
-\`\`\`
+```
 
 **Testes de propriedade cobertos:**
 
@@ -487,7 +487,7 @@ npm test
 
 ## Estrutura do projeto
 
-\`\`\`
+```
 code-wiki/
 ├── src/
 │   ├── index.ts                      # Entry point — bootstrap do servidor MCP
@@ -516,7 +516,7 @@ code-wiki/
 ├── package.json
 ├── tsconfig.json
 └── vitest.config.ts
-\`\`\`
+```
 
 ---
 
