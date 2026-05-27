@@ -1,7 +1,7 @@
 /**
  * search_in_repo tool handler.
- * Searches Google Code Wiki documentation for content matching a query
- * within a given repository.
+ * Primary: GitHub Code Search API (supports private repos when token is set).
+ * Fallback: CodeWiki documentation service (public repos only).
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -11,6 +11,7 @@ import { generateCacheKey } from '../utils/cache.js';
 import type { ResponseCache } from '../utils/cache.js';
 import type { Logger } from '../utils/logger.js';
 import type { CodeWikiService } from '../services/codewiki.js';
+import type { GitHubService } from '../services/github.js';
 import type { SearchInRepoResponse, SearchResult, ErrorPayload } from '../types/index.js';
 
 /**
@@ -28,8 +29,25 @@ const MAX_SNIPPET_LENGTH = 500;
  */
 interface SearchInRepoServices {
   codewiki: CodeWikiService;
+  github?: GitHubService;
   cache: ResponseCache;
   logger: Logger;
+}
+
+/**
+ * Extracts owner and repo from a GitHub URL.
+ * Returns null if the URL is not a valid GitHub repository URL.
+ */
+function extractOwnerRepo(repoUrl: string): { owner: string; repo: string } | null {
+  try {
+    const url = new URL(repoUrl);
+    if (url.hostname !== 'github.com') return null;
+    const parts = url.pathname.replace(/^\//, '').replace(/\.git$/, '').split('/');
+    if (parts.length < 2 || !parts[0] || !parts[1]) return null;
+    return { owner: parts[0], repo: parts[1] };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -39,7 +57,7 @@ export function registerSearchInRepo(
   server: McpServer,
   services: SearchInRepoServices
 ): void {
-  const { codewiki, cache, logger } = services;
+  const { codewiki, github, cache, logger } = services;
 
   server.tool(
     'search_in_repo',
@@ -96,23 +114,41 @@ export function registerSearchInRepo(
       }
 
       try {
-        // Query CodeWikiService for matching documentation
-        const searchResults = await codewiki.searchDocumentation(repoUrl, query);
+        let results: SearchResult[] = [];
+        let source = 'none';
 
-        // Map WikiSearchResult[] to SearchResult[]
-        const results: SearchResult[] = searchResults
-          .slice(0, MAX_RESULTS)
-          .map((result) => ({
+        // --- Primary: GitHub Code Search API ---
+        const parsed = extractOwnerRepo(repoUrl);
+        if (github && parsed) {
+          const githubResults = await github.searchCode(parsed.owner, parsed.repo, query);
+          if (githubResults.length > 0) {
+            results = githubResults.slice(0, MAX_RESULTS).map((r) => ({
+              filePath: r.filePath,
+              snippet: r.snippet.length > MAX_SNIPPET_LENGTH
+                ? r.snippet.slice(0, MAX_SNIPPET_LENGTH)
+                : r.snippet,
+              explanation: r.explanation,
+            }));
+            source = 'github';
+          }
+        }
+
+        // --- Fallback: CodeWiki (public repos only) ---
+        if (results.length === 0) {
+          const codewikiResults = await codewiki.searchDocumentation(repoUrl, query);
+          results = codewikiResults.slice(0, MAX_RESULTS).map((result) => ({
             filePath: result.url,
             snippet: result.snippet.length > MAX_SNIPPET_LENGTH
               ? result.snippet.slice(0, MAX_SNIPPET_LENGTH)
               : result.snippet,
             explanation: result.title,
           }));
+          if (results.length > 0) source = 'codewiki';
+        }
 
         const response: SearchInRepoResponse = {
           results,
-          totalMatches: searchResults.length,
+          totalMatches: results.length,
         };
 
         // Cache the successful result
@@ -123,6 +159,7 @@ export function registerSearchInRepo(
           tool: 'search_in_repo',
           repoUrl,
           query,
+          source,
           totalMatches: response.totalMatches,
           returnedResults: results.length,
           durationMs,
@@ -139,6 +176,7 @@ export function registerSearchInRepo(
           tool: 'search_in_repo',
           repoUrl,
           query,
+          error: errorMessage,
           errorType: error instanceof Error ? error.constructor.name : typeof error,
           durationMs,
         });

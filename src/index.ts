@@ -51,14 +51,18 @@ async function main(): Promise<void> {
   registerAnalyzeRepo(server, { codewiki, github, cache, logger, stackDetector });
   registerAskRepo(server, { codewiki, cache, logger });
   registerSummarizeArchitecture(server, { github, codewiki, cache, logger, stackDetector });
-  registerSearchInRepo(server, { codewiki, cache, logger });
+  registerSearchInRepo(server, { codewiki, github, cache, logger });
 
   // Create and connect stdio transport
   const transport = new StdioServerTransport();
   await server.connect(transport);
 
   // Log structured startup message to stderr
-  logger.info('Server started', { version: config.serverVersion, tools: 4 });
+  logger.info('Server started', {
+    version: config.serverVersion,
+    tools: 4,
+    githubAuth: config.githubToken ? 'token configured' : 'no token (public repos only)',
+  });
 
   // Handle graceful shutdown
   process.on('SIGINT', async () => {

@@ -10,6 +10,7 @@ import type {
   RepoMetadata,
   DirectoryNode,
   DependencyFile,
+  SearchResult,
 } from '../types/index.js';
 
 // --- Configuration ---
@@ -49,6 +50,19 @@ export interface GitHubService {
   getDirectoryTree(owner: string, repo: string, depth: number): Promise<DirectoryNode[]>;
   getFileContent(owner: string, repo: string, path: string): Promise<string>;
   getDependencyFiles(owner: string, repo: string): Promise<DependencyFile[]>;
+  searchCode(owner: string, repo: string, query: string): Promise<SearchResult[]>;
+}
+
+// GitHub Code Search API response types
+interface GitHubCodeSearchItem {
+  name: string;
+  path: string;
+  text_matches?: Array<{ fragment: string }>;
+}
+
+interface GitHubCodeSearchResponse {
+  total_count: number;
+  items: GitHubCodeSearchItem[];
 }
 
 // --- Error Helpers ---
@@ -361,11 +375,38 @@ export function createGitHubService(config: GitHubServiceConfig): GitHubService 
     return results;
   }
 
+  async function searchCode(
+    owner: string,
+    repo: string,
+    query: string
+  ): Promise<SearchResult[]> {
+    const q = encodeURIComponent(`${query} repo:${owner}/${repo}`);
+    const url = `https://api.github.com/search/code?q=${q}&per_page=20`;
+    const options = {
+      headers: {
+        ...getHeaders(),
+        Accept: 'application/vnd.github.v3.text-match+json',
+      },
+      timeout: requestTimeout,
+    };
+    const response = await fetchWithRetry(url, options, retryConfig);
+    if (!response.ok) {
+      return [];
+    }
+    const data = (await response.json()) as GitHubCodeSearchResponse;
+    return (data.items ?? []).map((item) => ({
+      filePath: item.path,
+      snippet: item.text_matches?.[0]?.fragment ?? '',
+      explanation: `Found in ${item.path}`,
+    }));
+  }
+
   return {
     getRepoMetadata,
     getDirectoryTree,
     getFileContent,
     getDependencyFiles,
+    searchCode,
   };
 }
 

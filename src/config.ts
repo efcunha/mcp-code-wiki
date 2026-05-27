@@ -1,4 +1,35 @@
 import { z } from 'zod';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+/**
+ * Loads a .env file from the given directory into process.env.
+ * Skips lines that are comments, empty, or already set in the environment.
+ * Does NOT override values already present in process.env (env vars win).
+ */
+function loadDotEnv(dir: string): void {
+  const envPath = resolve(dir, '.env');
+  let content: string;
+  try {
+    content = readFileSync(envPath, 'utf8');
+  } catch {
+    return; // .env not found — silently skip
+  }
+  for (const line of content.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const value = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
+    if (key && !(key in process.env)) {
+      process.env[key] = value;
+    }
+  }
+}
+
+// Load .env from the directory where the server binary resides
+loadDotEnv(resolve(new URL(import.meta.url).pathname, '..', '..'));
 
 /**
  * Server configuration interface.
