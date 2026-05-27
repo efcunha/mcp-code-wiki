@@ -1,0 +1,27 @@
+{
+  "inputs": [
+    {
+      "id": "GITHUB_TOKEN",
+      "type": "promptString",
+      "description": "GitHub Personal Access Token com escopo 'repo' (para repositórios privados)",
+      "password": true
+    }
+  ],
+  "servers": {
+    "codewiki": {
+      "type": "stdio",
+      "command": "node",
+      "cwd": "${workspaceFolder}",
+      "args": ["./dist/index.js"],
+      "env": {
+        "GITHUB_TOKEN": "${input:GITHUB_TOKEN}"
+      },
+      "dev": {
+        "watch": "src/**/*.ts",
+        "debug": {
+          "type": "node"
+        }
+      }
+    }
+  }
+}

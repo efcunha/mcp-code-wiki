@@ -1,0 +1,30 @@
+
+ RUN  v3.2.4 /mnt/d/code-wiki
+
+ ✓ tests/unit/cache.test.ts (23 tests) 16ms
+ ✓ tests/unit/logger.test.ts (22 tests) 14ms
+ ✓ tests/unit/github.test.ts (20 tests) 62ms
+ ✓ tests/unit/validators.test.ts (24 tests) 18ms
+ ✓ tests/unit/askRepo.test.ts (13 tests) 41ms
+ ✓ tests/unit/searchInRepo.test.ts (14 tests) 38ms
+ ✓ tests/unit/analyzeRepo.test.ts (23 tests) 68ms
+ ✓ tests/unit/stackDetector.test.ts (27 tests) 44ms
+ ✓ tests/unit/config.test.ts (16 tests) 18ms
+ ✓ tests/properties/stackDetector.prop.test.ts (11 tests) 129ms
+ ✓ tests/properties/config.prop.test.ts (5 tests) 70ms
+ ✓ tests/properties/directoryTree.prop.test.ts (6 tests) 112ms
+ ✓ tests/properties/cache.prop.test.ts (11 tests) 205ms
+ ✓ tests/properties/logging.prop.test.ts (7 tests) 99ms
+ ✓ tests/properties/validation.prop.test.ts (10 tests) 157ms
+ ✓ tests/unit/codewiki.test.ts (26 tests) 59ms
+ ✓ tests/unit/parser.test.ts (31 tests) 84ms
+ ✓ tests/unit/summarizeArchitecture.test.ts (23 tests) 54ms
+ ✓ tests/properties/searchConstraints.prop.test.ts (5 tests) 376ms
+ ✓ tests/properties/protocol.prop.test.ts (7 tests) 139ms
+ ✓ tests/properties/parser.prop.test.ts (8 tests) 511ms
+
+ Test Files  21 passed (21)
+      Tests  332 passed (332)
+   Start at  16:39:25
+   Duration  21.19s (transform 9.81s, setup 0ms, collect 134.42s, tests 2.31s, environment 7ms, prepare 46.17s)
+
