@@ -7,9 +7,13 @@
  */
 
 import type {
+  CodeWikiStatus,
   WikiDocumentation,
+  WikiDocumentationResult,
   WikiSearchResult,
+  WikiSearchResponse,
   WikiArchitecture,
+  WikiArchitectureResult,
 } from '../types/index.js';
 import { fetchWithRetry } from './github.js';
 import { parserService } from './parser.js';
@@ -25,9 +29,9 @@ export interface CodeWikiServiceConfig {
 // --- Interface ---
 
 export interface CodeWikiService {
-  getDocumentation(repoUrl: string): Promise<WikiDocumentation>;
-  searchDocumentation(repoUrl: string, query: string): Promise<WikiSearchResult[]>;
-  getArchitectureInfo(repoUrl: string): Promise<WikiArchitecture | null>;
+  getDocumentation(repoUrl: string): Promise<WikiDocumentationResult>;
+  searchDocumentation(repoUrl: string, query: string): Promise<WikiSearchResponse>;
+  getArchitectureInfo(repoUrl: string): Promise<WikiArchitectureResult>;
 }
 
 // --- Constants ---
@@ -92,55 +96,80 @@ export function createCodeWikiService(config: CodeWikiServiceConfig): CodeWikiSe
    * Returns null if the request fails (service unavailable, 404, etc.)
    * so callers can gracefully degrade.
    */
-  async function safeFetch(url: string): Promise<string | null> {
+  async function safeFetch(url: string): Promise<{ status: Exclude<CodeWikiStatus, 'empty'>; html: string | null }> {
     try {
       const response = await fetchWithRetry(url, getFetchOptions(), retryConfig);
       if (!response.ok) {
-        return null;
+        return {
+          status: response.status === 404 ? 'not_indexed' : 'unreachable',
+          html: null,
+        };
       }
-      return await response.text();
-    } catch {
-      return null;
+      return {
+        status: 'available',
+        html: await response.text(),
+      };
+    } catch (error) {
+      const status = typeof error === 'object' && error !== null && 'statusCode' in error
+        && error.statusCode === 404
+        ? 'not_indexed'
+        : 'unreachable';
+
+      return {
+        status,
+        html: null,
+      };
     }
   }
 
-  async function getDocumentation(repoUrl: string): Promise<WikiDocumentation> {
+  async function getDocumentation(repoUrl: string): Promise<WikiDocumentationResult> {
     const parsed = extractOwnerRepo(repoUrl);
     if (!parsed) {
-      return { sections: [], rawText: '' };
+      return {
+        status: 'not_indexed',
+        documentation: { sections: [], rawText: '' },
+      };
     }
 
     const { owner, repo } = parsed;
     const url = `${baseUrl}/docs/${owner}/${repo}`;
-    const html = await safeFetch(url);
+    const fetchResult = await safeFetch(url);
 
-    if (!html) {
-      return { sections: [], rawText: '' };
+    if (!fetchResult.html) {
+      return {
+        status: fetchResult.status,
+        documentation: { sections: [], rawText: '' },
+      };
     }
 
-    const document = parserService.parseHtml(html);
-    return {
+    const document = parserService.parseHtml(fetchResult.html);
+    const documentation = {
       sections: document.sections,
       rawText: document.textContent,
     };
+
+    return {
+      status: documentation.rawText.trim().length > 0 ? 'available' : 'empty',
+      documentation,
+    };
   }
 
-  async function searchDocumentation(repoUrl: string, query: string): Promise<WikiSearchResult[]> {
+  async function searchDocumentation(repoUrl: string, query: string): Promise<WikiSearchResponse> {
     const parsed = extractOwnerRepo(repoUrl);
     if (!parsed) {
-      return [];
+      return { status: 'not_indexed', results: [] };
     }
 
     const { owner, repo } = parsed;
     const encodedQuery = encodeURIComponent(query);
     const url = `${baseUrl}/search/${owner}/${repo}?q=${encodedQuery}`;
-    const html = await safeFetch(url);
+    const fetchResult = await safeFetch(url);
 
-    if (!html) {
-      return [];
+    if (!fetchResult.html) {
+      return { status: fetchResult.status, results: [] };
     }
 
-    const document = parserService.parseHtml(html);
+    const document = parserService.parseHtml(fetchResult.html);
 
     // Map parsed sections to search results
     // Each section represents a search result with its heading as title
@@ -161,28 +190,31 @@ export function createCodeWikiService(config: CodeWikiServiceConfig): CodeWikiSe
     // Sort by relevance descending
     results.sort((a, b) => b.relevance - a.relevance);
 
-    return results;
+    return {
+      status: 'available',
+      results,
+    };
   }
 
-  async function getArchitectureInfo(repoUrl: string): Promise<WikiArchitecture | null> {
+  async function getArchitectureInfo(repoUrl: string): Promise<WikiArchitectureResult> {
     const parsed = extractOwnerRepo(repoUrl);
     if (!parsed) {
-      return null;
+      return { status: 'not_indexed', architecture: null };
     }
 
     const { owner, repo } = parsed;
     const url = `${baseUrl}/architecture/${owner}/${repo}`;
-    const html = await safeFetch(url);
+    const fetchResult = await safeFetch(url);
 
-    if (!html) {
-      return null;
+    if (!fetchResult.html) {
+      return { status: fetchResult.status, architecture: null };
     }
 
-    const document = parserService.parseHtml(html);
+    const document = parserService.parseHtml(fetchResult.html);
 
     // If no meaningful content was extracted, return null
     if (document.sections.length === 0 && document.textContent.trim().length === 0) {
-      return null;
+      return { status: 'empty', architecture: null };
     }
 
     // Extract architecture information from parsed document
@@ -205,9 +237,12 @@ export function createCodeWikiService(config: CodeWikiServiceConfig): CodeWikiSe
     }
 
     return {
-      overview,
-      components,
-      interactions,
+      status: 'available',
+      architecture: {
+        overview,
+        components,
+        interactions,
+      },
     };
   }
 

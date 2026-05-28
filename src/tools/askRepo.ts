@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CodeWikiService } from '../services/codewiki.js';
+import type { GitHubService } from '../services/github.js';
 import type { ResponseCache } from '../utils/cache.js';
 import type { Logger } from '../utils/logger.js';
 import type { AskRepoResponse, ErrorPayload } from '../types/index.js';
@@ -14,8 +15,27 @@ import { generateCacheKey } from '../utils/cache.js';
 
 interface AskRepoServices {
   codewiki: CodeWikiService;
+  github?: GitHubService;
   cache: ResponseCache;
   logger: Logger;
+}
+
+function extractOwnerRepo(repoUrl: string): { owner: string; repo: string } | null {
+  try {
+    const url = new URL(repoUrl);
+    if (url.hostname !== 'github.com') {
+      return null;
+    }
+
+    const parts = url.pathname.split('/').filter(Boolean);
+    if (parts.length < 2) {
+      return null;
+    }
+
+    return { owner: parts[0], repo: parts[1] };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -25,7 +45,7 @@ export function registerAskRepo(
   server: McpServer,
   services: AskRepoServices
 ): void {
-  const { codewiki, cache, logger } = services;
+  const { codewiki, github, cache, logger } = services;
 
   server.tool(
     'ask_repo',
@@ -76,20 +96,46 @@ export function registerAskRepo(
 
       // Query CodeWikiService for documentation matching the question
       try {
-        const searchResults = await codewiki.searchDocumentation(repoUrl, question);
+        const searchResponse = await codewiki.searchDocumentation(repoUrl, question);
+        const searchResults = searchResponse.results;
 
         const duration = Date.now() - startTime;
-        logger.info('ask_repo executed', { repoUrl, question, duration });
+        logger.info('ask_repo executed', {
+          repoUrl,
+          question,
+          duration,
+          codeWikiStatus: searchResponse.status,
+        });
 
         let response: AskRepoResponse;
 
         if (searchResults.length === 0) {
-          // No documentation found
-          response = {
-            answer: `No documentation found for the question: "${question}"`,
-            relevantFiles: [],
-            explanation: 'The Code Wiki service did not return any documentation matching your question for this repository.',
-          };
+          const parsed = extractOwnerRepo(repoUrl);
+          const githubResults = github && parsed
+            ? await github.searchCode(parsed.owner, parsed.repo, question)
+            : [];
+
+          if (githubResults.length > 0) {
+            const topResults = githubResults.slice(0, 5);
+
+            response = {
+              answer: topResults
+                .map((result) => `${result.filePath}: ${result.snippet || result.explanation}`)
+                .join('\n\n'),
+              relevantFiles: topResults.map((result) => result.filePath),
+              explanation: `Code Wiki returned status "${searchResponse.status}" with no semantic matches, so the answer falls back to GitHub code search results.`,
+              codeWikiStatus: searchResponse.status,
+            };
+          } else {
+            response = {
+              answer: `No repository context found for the question: "${question}"`,
+              relevantFiles: [],
+              explanation: searchResponse.status === 'available'
+                ? 'Code Wiki is available for this repository, but there were no semantic matches and GitHub code search also returned no relevant results.'
+                : `Code Wiki status is "${searchResponse.status}" and GitHub code search did not return any relevant results.`,
+              codeWikiStatus: searchResponse.status,
+            };
+          }
         } else {
           // Build answer from search results
           const topResults = searchResults.slice(0, 5);
@@ -107,6 +153,7 @@ export function registerAskRepo(
             answer,
             relevantFiles,
             explanation,
+            codeWikiStatus: searchResponse.status,
           };
         }
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { registerAskRepo } from '../../src/tools/askRepo.js';
 import type { CodeWikiService } from '../../src/services/codewiki.js';
+import type { GitHubService } from '../../src/services/github.js';
 import type { ResponseCache } from '../../src/utils/cache.js';
 import type { Logger } from '../../src/utils/logger.js';
 import type { WikiSearchResult } from '../../src/types/index.js';
@@ -25,6 +26,14 @@ function createMockServices() {
     getArchitectureInfo: vi.fn(),
   };
 
+  const github: GitHubService = {
+    getRepoMetadata: vi.fn(),
+    getDirectoryTree: vi.fn(),
+    getFileContent: vi.fn(),
+    getDependencyFiles: vi.fn(),
+    searchCode: vi.fn().mockResolvedValue([]),
+  };
+
   const cache: ResponseCache = {
     get: vi.fn().mockReturnValue(undefined),
     set: vi.fn(),
@@ -39,7 +48,7 @@ function createMockServices() {
     error: vi.fn(),
   };
 
-  return { codewiki, cache, logger };
+  return { codewiki, github, cache, logger };
 }
 
 describe('ask_repo tool handler', () => {
@@ -109,7 +118,10 @@ describe('ask_repo tool handler', () => {
         { title: 'Login Flow', snippet: 'OAuth2 login flow', url: 'https://codewiki.dev/docs/owner/repo#login', relevance: 0.7 },
       ];
 
-      vi.mocked(services.codewiki.searchDocumentation).mockResolvedValue(searchResults);
+      vi.mocked(services.codewiki.searchDocumentation).mockResolvedValue({
+        status: 'available',
+        results: searchResults,
+      });
 
       const result = await handler({ repoUrl: 'https://github.com/owner/repo', question: 'How does auth work?' });
 
@@ -119,18 +131,46 @@ describe('ask_repo tool handler', () => {
       expect(parsed.answer).toContain('JWT tokens');
       expect(parsed.relevantFiles).toHaveLength(2);
       expect(parsed.explanation).toContain('2 relevant documentation section');
+      expect(parsed.codeWikiStatus).toBe('available');
     });
 
-    it('should return no-docs-found response when search returns empty', async () => {
-      vi.mocked(services.codewiki.searchDocumentation).mockResolvedValue([]);
+    it('should fall back to GitHub code search when Code Wiki has no semantic hits', async () => {
+      vi.mocked(services.codewiki.searchDocumentation).mockResolvedValue({
+        status: 'available',
+        results: [],
+      });
+      vi.mocked(services.github.searchCode).mockResolvedValue([
+        {
+          filePath: 'src/auth.ts',
+          snippet: 'export function login() { return issueJwt(); }',
+          explanation: 'Found in src/auth.ts',
+        },
+      ]);
 
       const result = await handler({ repoUrl: 'https://github.com/owner/repo', question: 'What is the meaning of life?' });
 
       const parsed = JSON.parse(result.content[0].text);
       expect(result.isError).toBeUndefined();
-      expect(parsed.answer).toContain('No documentation found');
-      expect(parsed.relevantFiles).toEqual([]);
-      expect(parsed.explanation).toContain('did not return any documentation');
+      expect(parsed.answer).toContain('src/auth.ts');
+      expect(parsed.relevantFiles).toEqual(['src/auth.ts']);
+      expect(parsed.explanation).toContain('falls back to GitHub code search');
+      expect(parsed.codeWikiStatus).toBe('available');
+    });
+
+    it('should explain when neither Code Wiki nor GitHub have results', async () => {
+      vi.mocked(services.codewiki.searchDocumentation).mockResolvedValue({
+        status: 'not_indexed',
+        results: [],
+      });
+      vi.mocked(services.github.searchCode).mockResolvedValue([]);
+
+      const result = await handler({ repoUrl: 'https://github.com/owner/repo', question: 'What is the meaning of life?' });
+
+      const parsed = JSON.parse(result.content[0].text);
+      expect(result.isError).toBeUndefined();
+      expect(parsed.answer).toContain('No repository context found');
+      expect(parsed.explanation).toContain('not_indexed');
+      expect(parsed.codeWikiStatus).toBe('not_indexed');
     });
   });
 
@@ -152,9 +192,12 @@ describe('ask_repo tool handler', () => {
     });
 
     it('should cache successful results', async () => {
-      vi.mocked(services.codewiki.searchDocumentation).mockResolvedValue([
-        { title: 'Test', snippet: 'Test content', url: 'https://example.com', relevance: 0.8 },
-      ]);
+      vi.mocked(services.codewiki.searchDocumentation).mockResolvedValue({
+        status: 'available',
+        results: [
+          { title: 'Test', snippet: 'Test content', url: 'https://example.com', relevance: 0.8 },
+        ],
+      });
 
       await handler({ repoUrl: 'https://github.com/owner/repo', question: 'test' });
 
@@ -164,6 +207,7 @@ describe('ask_repo tool handler', () => {
           answer: expect.any(String),
           relevantFiles: expect.any(Array),
           explanation: expect.any(String),
+          codeWikiStatus: expect.any(String),
         })
       );
     });
@@ -205,7 +249,10 @@ describe('ask_repo tool handler', () => {
 
   describe('MCP response format', () => {
     it('should return content array with type text', async () => {
-      vi.mocked(services.codewiki.searchDocumentation).mockResolvedValue([]);
+      vi.mocked(services.codewiki.searchDocumentation).mockResolvedValue({
+        status: 'available',
+        results: [],
+      });
 
       const result = await handler({ repoUrl: 'https://github.com/owner/repo', question: 'test' });
 

@@ -49,7 +49,7 @@ async function main(): Promise<void> {
 
   // Register all four tools
   registerAnalyzeRepo(server, { codewiki, github, cache, logger, stackDetector });
-  registerAskRepo(server, { codewiki, cache, logger });
+  registerAskRepo(server, { codewiki, github, cache, logger });
   registerSummarizeArchitecture(server, { github, codewiki, cache, logger, stackDetector });
   registerSearchInRepo(server, { codewiki, github, cache, logger });
 

@@ -184,16 +184,17 @@ export function registerAnalyzeRepo(server: McpServer, services: Services): void
 
         // Attempt to fetch Code Wiki documentation
         let architectureOverview = '';
-        let codeWikiAvailable = false;
+        let codeWikiStatus: AnalyzeRepoResponse['codeWikiStatus'] = 'unreachable';
         let summary = '';
 
         try {
-          const documentation = await codewiki.getDocumentation(repoUrl);
-          if (documentation.rawText && documentation.rawText.length > 0) {
-            codeWikiAvailable = true;
-            summary = truncateSummary(documentation.rawText, MAX_SUMMARY_LENGTH);
+          const documentationResult = await codewiki.getDocumentation(repoUrl);
+          codeWikiStatus = documentationResult.status;
+
+          if (documentationResult.documentation.rawText && documentationResult.documentation.rawText.length > 0) {
+            summary = truncateSummary(documentationResult.documentation.rawText, MAX_SUMMARY_LENGTH);
             // Extract architecture overview from documentation sections
-            const archSection = documentation.sections.find(
+            const archSection = documentationResult.documentation.sections.find(
               (s) =>
                 s.heading.text.toLowerCase().includes('architecture') ||
                 s.heading.text.toLowerCase().includes('overview')
@@ -220,7 +221,8 @@ export function registerAnalyzeRepo(server: McpServer, services: Services): void
           architectureOverview,
           languages,
           directoryStructure: directoryTree,
-          codeWikiAvailable,
+          codeWikiStatus,
+          codeWikiAvailable: codeWikiStatus === 'available' || codeWikiStatus === 'empty',
         };
 
         // Cache successful result

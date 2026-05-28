@@ -45,9 +45,12 @@ function createMockCache(): ResponseCache {
 
 function createMockCodeWikiService(overrides?: Partial<CodeWikiService>): CodeWikiService {
   return {
-    getDocumentation: vi.fn().mockResolvedValue({ sections: [], rawText: '' }),
-    searchDocumentation: vi.fn().mockResolvedValue([]),
-    getArchitectureInfo: vi.fn().mockResolvedValue(null),
+    getDocumentation: vi.fn().mockResolvedValue({
+      status: 'empty',
+      documentation: { sections: [], rawText: '' },
+    }),
+    searchDocumentation: vi.fn().mockResolvedValue({ status: 'available', results: [] }),
+    getArchitectureInfo: vi.fn().mockResolvedValue({ status: 'empty', architecture: null }),
     ...overrides,
   };
 }
@@ -130,7 +133,7 @@ describe('searchInRepo tool handler', () => {
       ];
 
       codewiki = createMockCodeWikiService({
-        searchDocumentation: vi.fn().mockResolvedValue(searchResults),
+        searchDocumentation: vi.fn().mockResolvedValue({ status: 'available', results: searchResults }),
       });
 
       registerSearchInRepo(server as any, { codewiki, cache, logger });
@@ -149,7 +152,7 @@ describe('searchInRepo tool handler', () => {
 
     it('should return empty results when no matches found', async () => {
       codewiki = createMockCodeWikiService({
-        searchDocumentation: vi.fn().mockResolvedValue([]),
+        searchDocumentation: vi.fn().mockResolvedValue({ status: 'available', results: [] }),
       });
 
       registerSearchInRepo(server as any, { codewiki, cache, logger });
@@ -172,7 +175,7 @@ describe('searchInRepo tool handler', () => {
       }));
 
       codewiki = createMockCodeWikiService({
-        searchDocumentation: vi.fn().mockResolvedValue(searchResults),
+        searchDocumentation: vi.fn().mockResolvedValue({ status: 'available', results: searchResults }),
       });
 
       registerSearchInRepo(server as any, { codewiki, cache, logger });
@@ -192,7 +195,7 @@ describe('searchInRepo tool handler', () => {
       ];
 
       codewiki = createMockCodeWikiService({
-        searchDocumentation: vi.fn().mockResolvedValue(searchResults),
+        searchDocumentation: vi.fn().mockResolvedValue({ status: 'available', results: searchResults }),
       });
 
       registerSearchInRepo(server as any, { codewiki, cache, logger });
@@ -212,7 +215,7 @@ describe('searchInRepo tool handler', () => {
       ];
 
       codewiki = createMockCodeWikiService({
-        searchDocumentation: vi.fn().mockResolvedValue(searchResults),
+        searchDocumentation: vi.fn().mockResolvedValue({ status: 'available', results: searchResults }),
       });
 
       registerSearchInRepo(server as any, { codewiki, cache, logger });

@@ -26,6 +26,7 @@ function createMockServices() {
     getDirectoryTree: vi.fn(),
     getFileContent: vi.fn(),
     getDependencyFiles: vi.fn(),
+    searchCode: vi.fn(),
   };
 
   const codewiki: CodeWikiService = {
@@ -116,8 +117,11 @@ describe('analyze_repo tool handler', () => {
       warnings: [],
     });
     vi.mocked(services.codewiki.getDocumentation).mockResolvedValue({
-      sections: [],
-      rawText: '',
+      status: 'empty',
+      documentation: {
+        sections: [],
+        rawText: '',
+      },
     });
   });
 
@@ -203,33 +207,44 @@ describe('analyze_repo tool handler', () => {
         ],
         rawText: 'This is a great project with many features',
       };
-      vi.mocked(services.codewiki.getDocumentation).mockResolvedValue(documentation);
+      vi.mocked(services.codewiki.getDocumentation).mockResolvedValue({
+        status: 'available',
+        documentation,
+      });
 
       const result = await handler({ repoUrl: VALID_REPO_URL });
 
       const parsed = JSON.parse(result.content[0].text);
       expect(parsed.summary).toContain('This is a great project');
+      expect(parsed.codeWikiStatus).toBe('available');
       expect(parsed.codeWikiAvailable).toBe(true);
     });
 
     it('should use metadata description as summary fallback', async () => {
       vi.mocked(services.codewiki.getDocumentation).mockResolvedValue({
-        sections: [],
-        rawText: '',
+        status: 'empty',
+        documentation: {
+          sections: [],
+          rawText: '',
+        },
       });
 
       const result = await handler({ repoUrl: VALID_REPO_URL });
 
       const parsed = JSON.parse(result.content[0].text);
       expect(parsed.summary).toBe('A test repository');
-      expect(parsed.codeWikiAvailable).toBe(false);
+      expect(parsed.codeWikiStatus).toBe('empty');
+      expect(parsed.codeWikiAvailable).toBe(true);
     });
 
     it('should limit summary to 500 characters', async () => {
       const longText = 'A'.repeat(600);
       vi.mocked(services.codewiki.getDocumentation).mockResolvedValue({
-        sections: [],
-        rawText: longText,
+        status: 'available',
+        documentation: {
+          sections: [],
+          rawText: longText,
+        },
       });
 
       const result = await handler({ repoUrl: VALID_REPO_URL });
@@ -253,6 +268,7 @@ describe('analyze_repo tool handler', () => {
       const result = await handler({ repoUrl: VALID_REPO_URL });
 
       const parsed = JSON.parse(result.content[0].text);
+      expect(parsed.codeWikiStatus).toBe('unreachable');
       expect(result.isError).toBeUndefined();
       expect(parsed.codeWikiAvailable).toBe(false);
       expect(parsed.stack).toBeDefined();
@@ -262,14 +278,18 @@ describe('analyze_repo tool handler', () => {
 
     it('should set codeWikiAvailable to false when no documentation found', async () => {
       vi.mocked(services.codewiki.getDocumentation).mockResolvedValue({
-        sections: [],
-        rawText: '',
+        status: 'empty',
+        documentation: {
+          sections: [],
+          rawText: '',
+        },
       });
 
       const result = await handler({ repoUrl: VALID_REPO_URL });
 
       const parsed = JSON.parse(result.content[0].text);
-      expect(parsed.codeWikiAvailable).toBe(false);
+      expect(parsed.codeWikiStatus).toBe('empty');
+      expect(parsed.codeWikiAvailable).toBe(true);
     });
   });
 
@@ -282,6 +302,7 @@ describe('analyze_repo tool handler', () => {
         architectureOverview: '',
         languages: ['Go'],
         directoryStructure: [],
+        codeWikiStatus: 'not_indexed',
         codeWikiAvailable: false,
       };
 
@@ -324,6 +345,7 @@ describe('analyze_repo tool handler', () => {
       expect(services.cache.set).toHaveBeenCalledWith(
         expect.any(String),
         expect.objectContaining({
+          codeWikiStatus: 'unreachable',
           codeWikiAvailable: false,
           directoryStructure: expect.any(Array),
           stack: expect.any(Object),

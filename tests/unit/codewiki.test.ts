@@ -80,9 +80,10 @@ describe('createCodeWikiService', () => {
 
       const result = await service.getDocumentation('https://github.com/owner/repo');
 
-      expect(result.sections.length).toBeGreaterThan(0);
-      expect(result.rawText).toContain('Getting Started');
-      expect(result.rawText).toContain('documentation');
+      expect(result.status).toBe('available');
+      expect(result.documentation.sections.length).toBeGreaterThan(0);
+      expect(result.documentation.rawText).toContain('Getting Started');
+      expect(result.documentation.rawText).toContain('documentation');
     });
 
     it('should return empty documentation when fetch fails', async () => {
@@ -94,7 +95,10 @@ describe('createCodeWikiService', () => {
 
       const result = await service.getDocumentation('https://github.com/owner/repo');
 
-      expect(result).toEqual({ sections: [], rawText: '' });
+      expect(result).toEqual({
+        status: 'not_indexed',
+        documentation: { sections: [], rawText: '' },
+      });
     });
 
     it('should return empty documentation for invalid repo URL', async () => {
@@ -102,7 +106,10 @@ describe('createCodeWikiService', () => {
 
       const result = await service.getDocumentation('not-a-valid-url');
 
-      expect(result).toEqual({ sections: [], rawText: '' });
+      expect(result).toEqual({
+        status: 'not_indexed',
+        documentation: { sections: [], rawText: '' },
+      });
     });
 
     it('should return empty documentation when network error occurs', async () => {
@@ -117,7 +124,10 @@ describe('createCodeWikiService', () => {
 
       const result = await service.getDocumentation('https://github.com/owner/repo');
 
-      expect(result).toEqual({ sections: [], rawText: '' });
+      expect(result).toEqual({
+        status: 'unreachable',
+        documentation: { sections: [], rawText: '' },
+      });
     });
 
     it('should construct the correct URL for Code Wiki', async () => {
@@ -168,12 +178,13 @@ describe('createCodeWikiService', () => {
         'authentication'
       );
 
-      expect(results.length).toBeGreaterThan(0);
-      expect(results[0].title).toBeDefined();
-      expect(results[0].snippet).toBeDefined();
-      expect(results[0].url).toBeDefined();
-      expect(results[0].relevance).toBeGreaterThanOrEqual(0);
-      expect(results[0].relevance).toBeLessThanOrEqual(1);
+      expect(results.status).toBe('available');
+      expect(results.results.length).toBeGreaterThan(0);
+      expect(results.results[0].title).toBeDefined();
+      expect(results.results[0].snippet).toBeDefined();
+      expect(results.results[0].url).toBeDefined();
+      expect(results.results[0].relevance).toBeGreaterThanOrEqual(0);
+      expect(results.results[0].relevance).toBeLessThanOrEqual(1);
     });
 
     it('should return empty array when fetch fails', async () => {
@@ -188,7 +199,7 @@ describe('createCodeWikiService', () => {
         'test query'
       );
 
-      expect(results).toEqual([]);
+      expect(results).toEqual({ status: 'not_indexed', results: [] });
     });
 
     it('should return empty array for invalid repo URL', async () => {
@@ -196,7 +207,7 @@ describe('createCodeWikiService', () => {
 
       const results = await service.searchDocumentation('invalid-url', 'query');
 
-      expect(results).toEqual([]);
+      expect(results).toEqual({ status: 'not_indexed', results: [] });
     });
 
     it('should encode query parameter in URL', async () => {
@@ -235,9 +246,9 @@ describe('createCodeWikiService', () => {
         'authentication'
       );
 
-      if (results.length > 1) {
-        for (let i = 0; i < results.length - 1; i++) {
-          expect(results[i].relevance).toBeGreaterThanOrEqual(results[i + 1].relevance);
+      if (results.results.length > 1) {
+        for (let i = 0; i < results.results.length - 1; i++) {
+          expect(results.results[i].relevance).toBeGreaterThanOrEqual(results.results[i + 1].relevance);
         }
       }
     });
@@ -261,8 +272,8 @@ describe('createCodeWikiService', () => {
         'long'
       );
 
-      if (results.length > 0) {
-        expect(results[0].snippet.length).toBeLessThanOrEqual(500);
+      if (results.results.length > 0) {
+        expect(results.results[0].snippet.length).toBeLessThanOrEqual(500);
       }
     });
   });
@@ -287,10 +298,11 @@ describe('createCodeWikiService', () => {
 
       const result = await service.getArchitectureInfo('https://github.com/owner/repo');
 
-      expect(result).not.toBeNull();
-      expect(result!.overview).toContain('microservices');
-      expect(result!.components.length).toBeGreaterThan(0);
-      expect(result!.interactions.length).toBeGreaterThan(0);
+      expect(result.status).toBe('available');
+      expect(result.architecture).not.toBeNull();
+      expect(result.architecture!.overview).toContain('microservices');
+      expect(result.architecture!.components.length).toBeGreaterThan(0);
+      expect(result.architecture!.interactions.length).toBeGreaterThan(0);
     });
 
     it('should return null when fetch fails', async () => {
@@ -302,7 +314,7 @@ describe('createCodeWikiService', () => {
 
       const result = await service.getArchitectureInfo('https://github.com/owner/repo');
 
-      expect(result).toBeNull();
+      expect(result).toEqual({ status: 'not_indexed', architecture: null });
     });
 
     it('should return null for invalid repo URL', async () => {
@@ -310,7 +322,7 @@ describe('createCodeWikiService', () => {
 
       const result = await service.getArchitectureInfo('invalid-url');
 
-      expect(result).toBeNull();
+      expect(result).toEqual({ status: 'not_indexed', architecture: null });
     });
 
     it('should return null when HTML has no meaningful content', async () => {
@@ -323,7 +335,7 @@ describe('createCodeWikiService', () => {
 
       const result = await service.getArchitectureInfo('https://github.com/owner/repo');
 
-      expect(result).toBeNull();
+      expect(result).toEqual({ status: 'empty', architecture: null });
     });
 
     it('should construct the correct architecture URL', async () => {
@@ -345,7 +357,7 @@ describe('createCodeWikiService', () => {
 
       const result = await service.getArchitectureInfo('https://github.com/owner/repo');
 
-      expect(result).toBeNull();
+      expect(result).toEqual({ status: 'unreachable', architecture: null });
     });
   });
 });

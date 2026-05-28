@@ -115,6 +115,7 @@ export function registerSearchInRepo(
 
       try {
         let results: SearchResult[] = [];
+        let totalMatches = 0;
         let source = 'none';
 
         // --- Primary: GitHub Code Search API ---
@@ -122,6 +123,7 @@ export function registerSearchInRepo(
         if (github && parsed) {
           const githubResults = await github.searchCode(parsed.owner, parsed.repo, query);
           if (githubResults.length > 0) {
+            totalMatches = githubResults.length;
             results = githubResults.slice(0, MAX_RESULTS).map((r) => ({
               filePath: r.filePath,
               snippet: r.snippet.length > MAX_SNIPPET_LENGTH
@@ -135,8 +137,9 @@ export function registerSearchInRepo(
 
         // --- Fallback: CodeWiki (public repos only) ---
         if (results.length === 0) {
-          const codewikiResults = await codewiki.searchDocumentation(repoUrl, query);
-          results = codewikiResults.slice(0, MAX_RESULTS).map((result) => ({
+          const codewikiResponse = await codewiki.searchDocumentation(repoUrl, query);
+          totalMatches = codewikiResponse.results.length;
+          results = codewikiResponse.results.slice(0, MAX_RESULTS).map((result) => ({
             filePath: result.url,
             snippet: result.snippet.length > MAX_SNIPPET_LENGTH
               ? result.snippet.slice(0, MAX_SNIPPET_LENGTH)
@@ -148,7 +151,7 @@ export function registerSearchInRepo(
 
         const response: SearchInRepoResponse = {
           results,
-          totalMatches: results.length,
+          totalMatches,
         };
 
         // Cache the successful result

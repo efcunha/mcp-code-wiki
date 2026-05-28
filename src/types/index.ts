@@ -71,6 +71,13 @@ export interface WikiDocumentation {
   rawText: string;
 }
 
+export type CodeWikiStatus = 'available' | 'empty' | 'not_indexed' | 'unreachable';
+
+export interface WikiDocumentationResult {
+  status: CodeWikiStatus;
+  documentation: WikiDocumentation;
+}
+
 export interface WikiSearchResult {
   title: string;
   snippet: string;
@@ -78,10 +85,20 @@ export interface WikiSearchResult {
   relevance: number;
 }
 
+export interface WikiSearchResponse {
+  status: CodeWikiStatus;
+  results: WikiSearchResult[];
+}
+
 export interface WikiArchitecture {
   overview: string;
   components: string[];
   interactions: string[];
+}
+
+export interface WikiArchitectureResult {
+  status: CodeWikiStatus;
+  architecture: WikiArchitecture | null;
 }
 
 // Cache Models
@@ -116,6 +133,7 @@ export interface AnalyzeRepoResponse {
   architectureOverview: string;
   languages: string[];
   directoryStructure: DirectoryNode[];
+  codeWikiStatus: CodeWikiStatus;
   codeWikiAvailable: boolean;
 }
 
@@ -123,6 +141,7 @@ export interface AskRepoResponse {
   answer: string;
   relevantFiles: string[];
   explanation: string;
+  codeWikiStatus: CodeWikiStatus;
 }
 
 export interface SummarizeArchitectureResponse {
@@ -131,6 +150,7 @@ export interface SummarizeArchitectureResponse {
   externalDependencies: Dependency[];
   internalModules: string[];
   services: string[];
+  codeWikiStatus: CodeWikiStatus;
   codeWikiAvailable: boolean;
 }
 

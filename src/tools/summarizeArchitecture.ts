@@ -230,16 +230,16 @@ export function registerSummarizeArchitecture(server: McpServer, services: Servi
         let architectureOverview = '';
         let systemFlow = '';
         let services: string[] = [];
-        let codeWikiAvailable = false;
+        let codeWikiStatus: SummarizeArchitectureResponse['codeWikiStatus'] = 'unreachable';
 
         try {
-          const architectureInfo = await codewiki.getArchitectureInfo(repoUrl);
+          const architectureResult = await codewiki.getArchitectureInfo(repoUrl);
+          codeWikiStatus = architectureResult.status;
 
-          if (architectureInfo) {
-            codeWikiAvailable = true;
-            architectureOverview = architectureInfo.overview;
-            systemFlow = architectureInfo.interactions.join('; ');
-            services = architectureInfo.components;
+          if (architectureResult.architecture) {
+            architectureOverview = architectureResult.architecture.overview;
+            systemFlow = architectureResult.architecture.interactions.join('; ');
+            services = architectureResult.architecture.components;
           }
         } catch (error) {
           // Code Wiki unavailable - return partial response
@@ -255,7 +255,8 @@ export function registerSummarizeArchitecture(server: McpServer, services: Servi
           externalDependencies,
           internalModules,
           services,
-          codeWikiAvailable,
+          codeWikiStatus,
+          codeWikiAvailable: codeWikiStatus === 'available' || codeWikiStatus === 'empty',
         };
 
         // Cache the result
@@ -265,7 +266,7 @@ export function registerSummarizeArchitecture(server: McpServer, services: Servi
         logger.info('summarize_architecture completed', {
           repoUrl,
           duration,
-          codeWikiAvailable,
+          codeWikiStatus,
           dependencyCount: externalDependencies.length,
           moduleCount: internalModules.length,
         });

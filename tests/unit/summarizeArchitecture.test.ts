@@ -26,6 +26,7 @@ function createMockServices() {
     getDirectoryTree: vi.fn(),
     getFileContent: vi.fn(),
     getDependencyFiles: vi.fn(),
+    searchCode: vi.fn(),
   };
 
   const codewiki: CodeWikiService = {
@@ -87,7 +88,10 @@ describe('summarize_architecture tool handler', () => {
 
     // Set up default mocks
     vi.mocked(services.github.getDependencyFiles).mockResolvedValue(DEFAULT_DEPENDENCY_FILES);
-    vi.mocked(services.codewiki.getArchitectureInfo).mockResolvedValue(DEFAULT_ARCHITECTURE);
+    vi.mocked(services.codewiki.getArchitectureInfo).mockResolvedValue({
+      status: 'available',
+      architecture: DEFAULT_ARCHITECTURE,
+    });
   });
 
   it('should register the tool with correct name', () => {
@@ -146,6 +150,7 @@ describe('summarize_architecture tool handler', () => {
       expect(parsed.architectureOverview).toBe('A microservices-based architecture with REST APIs');
       expect(parsed.systemFlow).toContain('Client sends request to API Gateway');
       expect(parsed.services).toEqual(['API Gateway', 'Auth Service', 'User Service']);
+      expect(parsed.codeWikiStatus).toBe('available');
       expect(parsed.codeWikiAvailable).toBe(true);
     });
 
@@ -234,6 +239,7 @@ describe('summarize_architecture tool handler', () => {
       const result = await handler({ repoUrl: VALID_REPO_URL });
 
       const parsed = JSON.parse(result.content[0].text);
+      expect(parsed.codeWikiStatus).toBe('unreachable');
       expect(result.isError).toBeUndefined();
       expect(parsed.codeWikiAvailable).toBe(false);
       expect(parsed.externalDependencies).toBeDefined();
@@ -244,12 +250,16 @@ describe('summarize_architecture tool handler', () => {
     });
 
     it('should return partial response when Code Wiki returns null', async () => {
-      vi.mocked(services.codewiki.getArchitectureInfo).mockResolvedValue(null);
+      vi.mocked(services.codewiki.getArchitectureInfo).mockResolvedValue({
+        status: 'empty',
+        architecture: null,
+      });
 
       const result = await handler({ repoUrl: VALID_REPO_URL });
 
       const parsed = JSON.parse(result.content[0].text);
-      expect(parsed.codeWikiAvailable).toBe(false);
+      expect(parsed.codeWikiStatus).toBe('empty');
+      expect(parsed.codeWikiAvailable).toBe(true);
       expect(parsed.externalDependencies.length).toBeGreaterThan(0);
       expect(parsed.architectureOverview).toBe('');
     });
@@ -276,6 +286,7 @@ describe('summarize_architecture tool handler', () => {
         externalDependencies: [{ name: 'cached-dep', version: '1.0.0' }],
         internalModules: ['cached-module'],
         services: ['cached-service'],
+        codeWikiStatus: 'available',
         codeWikiAvailable: true,
       };
 
@@ -300,6 +311,7 @@ describe('summarize_architecture tool handler', () => {
           externalDependencies: expect.any(Array),
           internalModules: expect.any(Array),
           services: expect.any(Array),
+          codeWikiStatus: expect.any(String),
           codeWikiAvailable: expect.any(Boolean),
         })
       );
@@ -321,6 +333,7 @@ describe('summarize_architecture tool handler', () => {
       expect(services.cache.set).toHaveBeenCalledWith(
         expect.any(String),
         expect.objectContaining({
+          codeWikiStatus: 'unreachable',
           codeWikiAvailable: false,
           externalDependencies: expect.any(Array),
         })
